@@ -1,2 +1,4 @@
 html-web-crawler
 dist/
+go.work
+go.work.sum
