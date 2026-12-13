@@ -33,11 +33,15 @@ res, err := client.Fetch(ctx, "https://example.com", fetch.FetchOptions{
 
 ## CLI (`cmd/fetch`)
 
+Uses [Kong](https://github.com/alecthomas/kong) for flags and `--help`:
+
 ```bash
-go run ./cmd/fetch -url https://example.com -format markdown -timeout 15s
+go run ./cmd/fetch --help
+go run ./cmd/fetch --url https://example.com --format markdown --timeout 15s
+go run ./cmd/fetch https://example.com --render never --ignore-robots
 ```
 
-Flags: `-url`, `-format`, `-max-chars`, `-timeout`, `-ignore-robots`, `-render auto|never|always`.
+Options: `--url` / `-u`, positional URL, `--format` (`markdown`|`text`|`html`), `--max-chars`, `--timeout`, `--ignore-robots`, `--render` (`auto`|`never`|`always`).
 
 ## Docker
 

@@ -4,68 +4,66 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"time"
 
+	"github.com/alecthomas/kong"
 	"github.com/gtsteffaniak/html-web-crawler/fetch"
 )
 
 func main() {
-	urlFlag := flag.String("url", "", "URL to fetch (required)")
-	formatFlag := flag.String("format", "markdown", "Output format: markdown, text, html")
-	maxCharsFlag := flag.Int("max-chars", 0, "Max content characters (0 = library default)")
-	timeoutFlag := flag.Duration("timeout", 15*time.Second, "HTTP timeout")
-	ignoreRobots := flag.Bool("ignore-robots", false, "Skip robots.txt check")
-	renderFlag := flag.String("render", "auto", "Render mode: auto, never, always")
-	flag.Parse()
+	os.Exit(run(os.Args[1:]))
+}
 
-	if *urlFlag == "" {
-		fmt.Fprintln(os.Stderr, "error: -url is required")
-		flag.Usage()
-		os.Exit(2)
+func run(args []string) int {
+	cli, kctx, err := parseCLI(args)
+	if err != nil {
+		return handleKongErr(kctx, err)
 	}
 
-	mode := fetch.RenderAuto
-	switch *renderFlag {
-	case "never":
-		mode = fetch.RenderNever
-	case "always":
-		mode = fetch.RenderAlways
-	case "auto":
-		mode = fetch.RenderAuto
-	default:
-		fmt.Fprintf(os.Stderr, "error: unknown render mode %q\n", *renderFlag)
-		os.Exit(2)
+	rawURL, err := cli.targetURL()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		return 2
 	}
 
 	client := fetch.NewClient(
-		fetch.WithTimeout(*timeoutFlag),
-		fetch.WithIgnoreRobots(*ignoreRobots),
+		fetch.WithTimeout(cli.Timeout),
+		fetch.WithIgnoreRobots(cli.IgnoreRobots),
 	)
-	ctx, cancel := context.WithTimeout(context.Background(), *timeoutFlag+5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), cli.Timeout+5*time.Second)
 	defer cancel()
 
-	res, err := client.Fetch(ctx, *urlFlag, fetch.FetchOptions{
-		Render:       mode,
-		Format:       fetch.OutputFormat(*formatFlag),
-		MaxChars:     *maxCharsFlag,
-		IgnoreRobots: *ignoreRobots,
+	res, fetchErr := client.Fetch(ctx, rawURL, fetch.FetchOptions{
+		Render:       cli.fetchRenderMode(),
+		Format:       cli.fetchFormat(),
+		MaxChars:     cli.MaxChars,
+		IgnoreRobots: cli.IgnoreRobots,
 	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "fetch error: %v\n", err)
+	if fetchErr != nil {
+		fmt.Fprintf(os.Stderr, "fetch error: %v\n", fetchErr)
 		if res == nil {
-			os.Exit(1)
+			return 1
 		}
 	}
+
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(res); err != nil {
 		fmt.Fprintf(os.Stderr, "encode error: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
-	if err != nil {
-		os.Exit(1)
+	if fetchErr != nil {
+		return 1
 	}
+	return 0
+}
+
+func handleKongErr(kctx *kong.Context, err error) int {
+	if kctx != nil {
+		kctx.FatalIfErrorf(err)
+	}
+	fmt.Fprintln(os.Stderr, "error:", err)
+	return 2
 }
